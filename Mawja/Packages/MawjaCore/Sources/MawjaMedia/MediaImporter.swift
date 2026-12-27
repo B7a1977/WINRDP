@@ -98,8 +98,8 @@ public enum MediaImporter {
         var quality = kAudioConverterQuality_Max
         AudioConverterSetProperty(converter, kAudioConverterSampleRateConverterQuality, 4, &quality)
         // Passing a null config makes ExtAudioFile pick up the converter's new settings.
-        var config: CFArray?
-        ExtAudioFileSetProperty(file, kExtAudioFileProperty_ConverterConfig, UInt32(MemoryLayout<CFArray?>.size), &config)
+        var config: UnsafeRawPointer? = nil
+        ExtAudioFileSetProperty(file, kExtAudioFileProperty_ConverterConfig, UInt32(MemoryLayout<UnsafeRawPointer?>.size), &config)
     }
 
     /// Film order (L R C LFE Ls Rs ...): centre and surrounds at -3 dB, LFE dropped.

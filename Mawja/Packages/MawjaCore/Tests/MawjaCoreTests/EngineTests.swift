@@ -198,7 +198,8 @@ final class RendererTests: XCTestCase {
         let speed = 20 / Date().timeIntervalSince(t)
         print("render speed: \(Int(speed))x realtime with every stage active")
         #if !DEBUG
-        XCTAssertGreaterThan(speed, 8)
+        // Live preview needs 1x. Shared CI machines vary (about 7x to 10x), so this only catches real slowdowns.
+        XCTAssertGreaterThan(speed, 4)
         #endif
     }
 }

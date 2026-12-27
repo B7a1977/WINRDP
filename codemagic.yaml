@@ -1,0 +1,31 @@
+# Builds Mawja's unsigned IPA on Codemagic, as an alternative to .github/workflows/mawja-ios.yml.
+workflows:
+  mawja-ipa:
+    name: Mawja unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Build for iPhone without signing
+        script: |
+          set -e
+          cd "$CM_BUILD_DIR/Mawja"
+          mkdir -p build
+          xcodebuild -version
+          xcodebuild build -project Mawja.xcodeproj -scheme Mawja -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > build/build.log 2>&1 || { grep -E "error:" build/build.log | sort -u | head -40; tail -60 build/build.log; exit 1; }
+      - name: Package
+        script: |
+          set -e
+          cd "$CM_BUILD_DIR/Mawja/build"
+          rm -rf ipa Mawja-unsigned.ipa
+          mkdir -p ipa/Payload
+          cp -R dd/Build/Products/Release-iphoneos/Mawja.app ipa/Payload/
+          (cd ipa && zip -qry ../Mawja-unsigned.ipa Payload)
+          ls -lh Mawja-unsigned.ipa
+    artifacts:
+      - Mawja/build/Mawja-unsigned.ipa
+      - Mawja/build/build.log

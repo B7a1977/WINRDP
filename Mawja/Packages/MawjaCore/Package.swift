@@ -22,7 +22,7 @@ let package = Package(
         .target(name: "MawjaCore", dependencies: ["CRNNoise", "CLame", "CAudioSupport"]),
         // AVFoundation layer: import, live playback, recording, AAC/FLAC encoding.
         .target(name: "MawjaMedia", dependencies: ["MawjaCore", "CAudioSupport"]),
-        .testTarget(name: "MawjaCoreTests", dependencies: ["MawjaCore"]),
+        .testTarget(name: "MawjaCoreTests", dependencies: ["MawjaCore", "CAudioSupport"], resources: [.copy("Fixtures")]),
         .testTarget(name: "MawjaMediaTests", dependencies: ["MawjaMedia", "MawjaCore"]),
     ]
 )

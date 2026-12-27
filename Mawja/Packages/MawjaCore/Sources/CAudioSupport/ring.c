@@ -1,5 +1,6 @@
 #include "CAudioSupport.h"
 #include <stdatomic.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -10,7 +11,8 @@ struct MWRing {
     _Atomic int64_t writeIndex;
     _Atomic int64_t readIndex;
     _Atomic int64_t flushIndex;
-    _Atomic int64_t consumed;
+    _Atomic uint64_t startHost;
+    _Atomic float peakL, peakR, rmsL, rmsR;
     _Atomic bool playing;
 };
 
@@ -63,7 +65,11 @@ int32_t mw_ring_write(MWRing *r, const float *left, const float *right, int32_t 
     return frames;
 }
 
-int32_t mw_ring_read(MWRing *r, float *left, float *right, int32_t frames) {
+static void hold_max(_Atomic float *slot, float v) {
+    if (v > atomic_load_explicit(slot, memory_order_relaxed)) atomic_store_explicit(slot, v, memory_order_relaxed);
+}
+
+int32_t mw_ring_read(MWRing *r, float *left, float *right, int32_t frames, uint64_t hostTime) {
     int64_t rd = effective_read(r);
     int64_t w = atomic_load_explicit(&r->writeIndex, memory_order_acquire);
     int64_t n = 0;
@@ -83,7 +89,23 @@ int32_t mw_ring_read(MWRing *r, float *left, float *right, int32_t frames) {
         memset(right + n, 0, (size_t)(frames - n) * sizeof(float));
     }
     atomic_store_explicit(&r->readIndex, rd + n, memory_order_release);
-    atomic_fetch_add_explicit(&r->consumed, n, memory_order_relaxed);
+    if (n > 0) {
+        if (atomic_load_explicit(&r->startHost, memory_order_relaxed) == 0) {
+            atomic_store_explicit(&r->startHost, hostTime, memory_order_release);
+        }
+        float pl = 0, pr = 0, sl = 0, sr = 0;
+        for (int64_t i = 0; i < n; i++) {
+            float a = left[i], b = right[i];
+            pl = fmaxf(pl, fabsf(a));
+            pr = fmaxf(pr, fabsf(b));
+            sl += a * a;
+            sr += b * b;
+        }
+        hold_max(&r->peakL, pl);
+        hold_max(&r->peakR, pr);
+        hold_max(&r->rmsL, sqrtf(sl / (float)n));
+        hold_max(&r->rmsR, sqrtf(sr / (float)n));
+    }
     return (int32_t)n;
 }
 
@@ -92,11 +114,25 @@ void mw_ring_request_flush(MWRing *r) {
     atomic_store_explicit(&r->flushIndex, w, memory_order_release);
 }
 
-int64_t mw_ring_consumed(const MWRing *r) {
-    return atomic_load_explicit(&r->consumed, memory_order_relaxed);
+int64_t mw_ring_read_index(const MWRing *r) { return effective_read(r); }
+
+int64_t mw_ring_write_index(const MWRing *r) {
+    return atomic_load_explicit(&r->writeIndex, memory_order_acquire);
+}
+
+uint64_t mw_ring_start_host_time(const MWRing *r) {
+    return atomic_load_explicit(&r->startHost, memory_order_acquire);
+}
+
+void mw_ring_take_levels(MWRing *r, float *pl, float *pr, float *rl, float *rr) {
+    *pl = atomic_exchange(&r->peakL, 0.0f);
+    *pr = atomic_exchange(&r->peakR, 0.0f);
+    *rl = atomic_exchange(&r->rmsL, 0.0f);
+    *rr = atomic_exchange(&r->rmsR, 0.0f);
 }
 
 void mw_ring_set_playing(MWRing *r, bool playing) {
+    if (playing) atomic_store_explicit(&r->startHost, 0, memory_order_relaxed);
     atomic_store_explicit(&r->playing, playing, memory_order_release);
 }
 

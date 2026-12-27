@@ -1,5 +1,7 @@
 import MawjaCore
 import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
 
 struct SliderRow: View {
     let title: String
@@ -286,4 +288,30 @@ struct SaveToFilesView: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController { UIDocumentPickerViewController(forExporting: [url], asCopy: true) }
     func updateUIViewController(_ c: UIDocumentPickerViewController, context: Context) {}
+}
+
+/// Picks files as copies: the system downloads them from iCloud if necessary and puts them in our own
+/// container. Opening in place needs permissions that re-signed (sideloaded) apps do not always get.
+struct FilePicker: UIViewControllerRepresentable {
+    /// Called with an empty list when the picker is cancelled.
+    let onPick: ([URL]) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        // `.data` keeps files selectable whose type the providing app did not declare as audio.
+        let c = UIDocumentPickerViewController(forOpeningContentTypes: [.audio, .movie, .data], asCopy: true)
+        c.allowsMultipleSelection = true
+        c.delegate = context.coordinator
+        return c
+    }
+
+    func updateUIViewController(_ c: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let onPick: ([URL]) -> Void
+        init(_ onPick: @escaping ([URL]) -> Void) { self.onPick = onPick }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { onPick(urls) }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { onPick([]) }
+    }
 }

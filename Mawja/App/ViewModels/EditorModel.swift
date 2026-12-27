@@ -544,7 +544,8 @@ final class EditorModel: ObservableObject {
     func cancelJob() { job?.flag.set() }
 
     private struct Imported: Sendable { var asset: AudioAsset; var peaks: WaveformPeaks }
-    private struct ImportOutcome: Sendable { var items: [Imported]; var failures: [String] }
+    private struct ImportFailure: Sendable { var file: String; var error: Error }
+    private struct ImportOutcome: Sendable { var items: [Imported]; var failures: [ImportFailure] }
 
     /// Imports files one after another onto the current track, starting at the playhead.
     func importFiles(_ urls: [URL], deleteAfterwards: Bool = false) {
@@ -575,7 +576,7 @@ final class EditorModel: ObservableObject {
                 } catch let e as MawjaError where e == .cancelled {
                     throw e
                 } catch {
-                    out.failures.append(url.lastPathComponent)
+                    out.failures.append(ImportFailure(file: url.lastPathComponent, error: error))
                 }
             }
             return out
@@ -597,7 +598,7 @@ final class EditorModel: ObservableObject {
                 self.saveNow()
                 Haptics.success()
             }
-            if !out.failures.isEmpty { self.errorMessage = L("Could not import: %@", out.failures.joined(separator: ", ")) }
+            if !out.failures.isEmpty { self.errorMessage = L("Could not import: %@", out.failures.map { "\($0.file)\n\(userMessage(for: $0.error))" }.joined(separator: "\n\n")) }
         }
     }
 

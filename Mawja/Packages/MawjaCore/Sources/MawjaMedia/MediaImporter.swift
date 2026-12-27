@@ -14,6 +14,40 @@ public enum MediaImporter {
 
     public static func decode(_ url: URL, to pcmURL: URL, progress: @escaping (Double) -> Void = { _ in },
                               isCancelled: @escaping () -> Bool = { false }) async throws -> Result {
+        // iOS trusts the file extension, but downloaded "mp3" files are often really M4A.
+        if let real = actualExtension(of: url) {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let renamed = folder.appendingPathComponent("audio.\(real)")
+            do { try FileManager.default.linkItem(at: url, to: renamed) } catch { try FileManager.default.copyItem(at: url, to: renamed) }
+            return try await decodeFile(renamed, to: pcmURL, progress: progress, isCancelled: isCancelled)
+        }
+        return try await decodeFile(url, to: pcmURL, progress: progress, isCancelled: isCancelled)
+    }
+
+    /// The extension the content calls for, or nil if the current one already fits or the content is unknown.
+    static func actualExtension(of url: URL) -> String? {
+        guard let h = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? h.close() }
+        guard let data = try? h.read(upToCount: 12), data.count == 12 else { return nil }
+        let b = [UInt8](data)
+        func tag(_ at: Int, _ s: String) -> Bool { Array(b[at..<(at + s.utf8.count)]) == Array(s.utf8) }
+        let fits: [String]
+        if tag(4, "ftyp") { fits = ["m4a", "mp4", "mov", "m4v", "m4b", "m4r", "3gp", "3g2"] }
+        else if tag(0, "RIFF"), tag(8, "WAVE") { fits = ["wav", "wave"] }
+        else if tag(0, "fLaC") { fits = ["flac"] }
+        else if tag(0, "FORM") { fits = ["aiff", "aif", "aifc"] }
+        else if tag(0, "caff") { fits = ["caf"] }
+        else if tag(0, "ID3") { fits = ["mp3", "aac", "aiff", "aif", "wav", "flac"] }
+        else if b[0] == 0xFF, b[1] & 0xF6 == 0xF0 { fits = ["aac", "adts"] }
+        else if b[0] == 0xFF, b[1] & 0xE0 == 0xE0, b[1] & 0x06 != 0 { fits = ["mp3", "mp2", "mpga", "mpeg", "mpg"] }
+        else { return nil }
+        return fits.contains(url.pathExtension.lowercased()) ? nil : fits[0]
+    }
+
+    private static func decodeFile(_ url: URL, to pcmURL: URL, progress: @escaping (Double) -> Void,
+                                   isCancelled: @escaping () -> Bool) async throws -> Result {
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let isVideo = ((try? await asset.loadTracks(withMediaType: .video)) ?? []).contains { _ in true }
         do {

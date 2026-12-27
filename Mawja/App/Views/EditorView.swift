@@ -17,6 +17,7 @@ struct EditorView: View {
     @State private var showFiles = false
     @State private var showPhotos = false
     @State private var pickedVideos: [PhotosPickerItem] = []
+    @State private var pickedFiles: [URL] = []
 
     init(project: Project, store: ProjectStore) {
         _model = StateObject(wrappedValue: EditorModel(project: project, store: store))
@@ -59,11 +60,13 @@ struct EditorView: View {
             Button(L("Video from Photos")) { showPhotos = true }
             Button(L("Cancel"), role: .cancel) {}
         }
-        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.audio, .movie], allowsMultipleSelection: true) { result in
-            switch result {
-            case .success(let urls): model.importFiles(urls)
-            case .failure(let e): model.reportImportError(e)
+        // Importing starts once the picker is gone; an alert raised while it still closes would be dropped.
+        .sheet(isPresented: $showFiles, onDismiss: importPickedFiles) {
+            FilePicker { urls in
+                pickedFiles = urls
+                showFiles = false
             }
+            .ignoresSafeArea()
         }
         .photosPicker(isPresented: $showPhotos, selection: $pickedVideos, maxSelectionCount: 5, matching: .videos)
         .onChange(of: pickedVideos) { items in
@@ -85,6 +88,12 @@ struct EditorView: View {
         } message: { Text(model.errorMessage ?? "") }
         .onChange(of: scenePhase) { phase in if phase != .active { model.saveNow() } }
         .onDisappear { model.close() }
+    }
+
+    private func importPickedFiles() {
+        let urls = pickedFiles
+        pickedFiles = []
+        model.importFiles(urls, deleteAfterwards: true)
     }
 
     private func importVideos(_ items: [PhotosPickerItem]) async {

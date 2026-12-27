@@ -83,6 +83,21 @@ final class MediaTests: XCTestCase {
         XCTAssertEqual(Double(r.frames), 48_000, accuracy: 3000)
     }
 
+    /// Files from downloaders and messengers often carry the wrong extension, or none.
+    func testWrongExtensionIsImported() async throws {
+        let plan = RenderPlan(project: try toneProject(), assetURL: pcm)
+        for (format, name) in [(ExportFormat.m4a, "a.mp3"), (.wav, "b.mp3"), (.flac, "c.mp3"), (.mp3, "d.m4a"), (.mp3, "e")] {
+            let made = dir.appendingPathComponent("made.\(format.fileExtension)")
+            try ExportService.export(plan: plan, options: ExportOptions(format: format), title: "T", to: made, progress: { _ in }, isCancelled: { false })
+            let url = dir.appendingPathComponent(name)
+            try FileManager.default.moveItem(at: made, to: url)
+            XCTAssertEqual(MediaImporter.actualExtension(of: url), format.fileExtension, name)
+            let r = try await MediaImporter.decode(url, to: pcm(UUID()))
+            XCTAssertEqual(Double(r.frames), 144_000, accuracy: 5000, name)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), name)
+        }
+    }
+
     func testGarbageIsRejected() async {
         let url = dir.appendingPathComponent("bad.mp3")
         try? Data("not audio".utf8).write(to: url)

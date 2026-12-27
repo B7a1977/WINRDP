@@ -25,7 +25,12 @@ workflows:
           mkdir -p ipa/Payload
           cp -R dd/Build/Products/Release-iphoneos/Mawja.app ipa/Payload/
           (cd ipa && zip -qry ../Mawja-unsigned.ipa Payload)
-          ls -lh Mawja-unsigned.ipa
+          # Codemagic lists .ipa files apart from its artifacts zip and offers only "install" for them on
+          # iPhones, so also ship the file inside a plain zip that can be downloaded anywhere.
+          rm -f Mawja-ipa-download.zip
+          zip -q Mawja-ipa-download.zip Mawja-unsigned.ipa
+          ls -lh Mawja-unsigned.ipa Mawja-ipa-download.zip
     artifacts:
       - Mawja/build/Mawja-unsigned.ipa
+      - Mawja/build/Mawja-ipa-download.zip
       - Mawja/build/build.log

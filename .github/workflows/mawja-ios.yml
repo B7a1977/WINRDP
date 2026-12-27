@@ -33,9 +33,20 @@ jobs:
         run: |
           swift test -c release -Xswiftc -enable-testing 2>&1 | tee test.log || { ../../Tools/annotate.sh test.log; exit 1; }
 
+  linux:
+    name: Engine tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test MawjaCore
+        working-directory: Mawja/Packages/MawjaCore
+        run: |
+          swift test -c release -Xswiftc -enable-testing 2>&1 | tee test.log || { ../../Tools/annotate.sh test.log; exit 1; }
+
   ipa:
     name: Build IPA
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +70,7 @@ jobs:
 
   simulator:
     name: App and UI tests
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

@@ -28,7 +28,7 @@ final class ScreensTests: XCTestCase {
         for tool in ["edit", "enhance", "noise", "filters", "equalizer", "effects"] {
             let b = app.buttons["tool.\(tool)"]
             var swipes = 0
-            while !b.isHittable, swipes < 6 { swipeToolbar(app, rtl: language == "ar"); swipes += 1 }
+            while !isOnScreen(b, app), swipes < 6 { swipeToolbar(app, rtl: language == "ar"); swipes += 1 }
             b.tap()
             XCTAssertTrue(app.buttons["panel.done"].waitForExistence(timeout: 5), tool)
             sleep(1)
@@ -46,10 +46,16 @@ final class ScreensTests: XCTestCase {
         let start = app.buttons["startExport"]
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         shot("export")
-        if !start.isHittable { app.swipeUp() }
+        for _ in 0..<4 where !isOnScreen(start, app) { app.swipeUp() }
         start.tap()
         XCTAssertTrue(app.buttons["share"].waitForExistence(timeout: 60))
         shot("exported")
+    }
+
+    /// `isHittable` reports a test failure, not false, for buttons scrolled out of view.
+    private func isOnScreen(_ e: XCUIElement, _ app: XCUIApplication) -> Bool {
+        let f = e.frame
+        return !f.isEmpty && app.frame.contains(CGPoint(x: f.midX, y: f.midY))
     }
 
     private func swipeToolbar(_ app: XCUIApplication, rtl: Bool) {

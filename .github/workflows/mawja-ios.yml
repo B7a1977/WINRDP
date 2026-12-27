@@ -83,7 +83,8 @@ jobs:
           print(best[-1]['udid'])")
           xcodebuild test -project Mawja.xcodeproj -scheme Mawja -destination "id=$UDID" \
             -derivedDataPath build/dd -resultBundlePath build/Result.xcresult CODE_SIGNING_ALLOWED=NO \
-            > test.log 2>&1 || { tail -120 test.log; Tools/annotate.sh test.log; exit 1; }
+            > test.log 2>&1 || { grep -E "^Test Case .*(passed|failed)" test.log; tail -120 test.log; Tools/annotate.sh test.log; exit 1; }
+          grep -E "^Test Case .*(passed|failed)" test.log
           tail -30 test.log
       - name: Collect screenshots
         if: always()

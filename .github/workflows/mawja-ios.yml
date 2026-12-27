@@ -1,19 +1,85 @@
 name: Mawja iOS
+
 on:
   push:
     paths: ['Mawja/**', '.github/workflows/mawja-ios.yml']
+  pull_request:
+    paths: ['Mawja/**', '.github/workflows/mawja-ios.yml']
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mawja-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: Mawja
+    shell: bash -eo pipefail {0}
+
 jobs:
-  probe:
+  engine:
+    name: Audio engine tests
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          ls /Applications | grep Xcode
-          xcodebuild -version
-          xcrun simctl list devices available | head -40
-          echo "::notice title=probe::$(xcodebuild -version | tr '\n' ' ') $(ls /Applications | grep Xcode | tr '\n' ' ')"
-          echo hello > probe.txt
+      - name: Check translations
+        run: python3 Tools/strings.py
+      - name: Test MawjaCore and MawjaMedia
+        working-directory: Mawja/Packages/MawjaCore
+        run: |
+          swift test -c release -Xswiftc -enable-testing 2>&1 | tee test.log || { ../../Tools/annotate.sh test.log; exit 1; }
+
+  ipa:
+    name: Build IPA
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for iPhone without signing
+        run: |
+          xcodebuild build -project Mawja.xcodeproj -scheme Mawja -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > build.log 2>&1 || { tail -80 build.log; Tools/annotate.sh build.log; exit 1; }
+      - name: Package
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/dd/Build/Products/Release-iphoneos/Mawja.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../Mawja-unsigned.ipa Payload)
+          ls -lh build/Mawja-unsigned.ipa
       - uses: actions/upload-artifact@v4
-        with: { name: probe, path: probe.txt }
+        with:
+          name: Mawja-unsigned-ipa
+          path: Mawja/build/Mawja-unsigned.ipa
+          if-no-files-found: error
+
+  simulator:
+    name: App and UI tests
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test on the largest iPhone simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = [x for r in json.load(sys.stdin)['devices'].values() for x in r if 'iPhone' in x['name']]
+          best = [x for x in d if 'Pro Max' in x['name']] or d
+          print(best[-1]['udid'])")
+          xcodebuild test -project Mawja.xcodeproj -scheme Mawja -destination "id=$UDID" \
+            -derivedDataPath build/dd -resultBundlePath build/Result.xcresult CODE_SIGNING_ALLOWED=NO \
+            > test.log 2>&1 || { tail -120 test.log; Tools/annotate.sh test.log; exit 1; }
+          tail -30 test.log
+      - name: Collect screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/Result.xcresult --output-path build/screens || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: Mawja/build/screens
+          if-no-files-found: ignore

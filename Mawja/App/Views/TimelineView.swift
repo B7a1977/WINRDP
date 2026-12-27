@@ -34,8 +34,8 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
     private var edgeScroll: CADisplayLink?
     private var movePoint = CGPoint.zero
 
-    private lazy var trimPan = UIPanGestureRecognizer(target: self, action: #selector(trim(_:)))
-    private lazy var hold = UILongPressGestureRecognizer(target: self, action: #selector(move(_:)))
+    private lazy var trimPan: UIPanGestureRecognizer = UIPanGestureRecognizer(target: self, action: #selector(trimGesture(_:)))
+    private lazy var hold: UILongPressGestureRecognizer = UILongPressGestureRecognizer(target: self, action: #selector(moveGesture(_:)))
 
     init(model: EditorModel) {
         self.model = model
@@ -59,8 +59,8 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
         scroll.semanticContentAttribute = .forceLeftToRight
         addSubview(scroll)
 
-        let tap = UITapGestureRecognizer(target: self, action: #selector(tap(_:)))
-        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapGesture(_:)))
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinchGesture(_:)))
         hold.minimumPressDuration = 0.28
         trimPan.delegate = self
         hold.delegate = self
@@ -159,7 +159,7 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
         return nil
     }
 
-    @objc private func tap(_ g: UITapGestureRecognizer) {
+    @objc private func tapGesture(_ g: UITapGestureRecognizer) {
         let p = g.location(in: self)
         guard p.y > Self.ruler else { return }
         if let c = clip(at: p) { model.select(clip: c.id); return }
@@ -168,7 +168,7 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
         if !model.selectingMultiple { model.select(clip: nil) }
     }
 
-    @objc private func pinch(_ g: UIPinchGestureRecognizer) {
+    @objc private func pinchGesture(_ g: UIPinchGestureRecognizer) {
         switch g.state {
         case .began:
             model.pause()
@@ -198,7 +198,7 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
         snapped = target
     }
 
-    @objc private func trim(_ g: UIPanGestureRecognizer) {
+    @objc private func trimGesture(_ g: UIPanGestureRecognizer) {
         switch g.state {
         case .began:
             guard let h = handle(at: startPoint(g)), let c = model.project.clip(h.id) else { return }
@@ -221,7 +221,7 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
         }
     }
 
-    @objc private func move(_ g: UILongPressGestureRecognizer) {
+    @objc private func moveGesture(_ g: UILongPressGestureRecognizer) {
         let p = g.location(in: self)
         switch g.state {
         case .began:
@@ -232,7 +232,7 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
             movePoint = p
             scroll.isScrollEnabled = false
             Haptics.thump()
-            let link = CADisplayLink(target: self, selector: #selector(autoScroll))
+            let link = CADisplayLink(target: self, selector: #selector(autoScrollTick))
             link.add(to: .main, forMode: .common)
             edgeScroll = link
         case .changed:
@@ -268,7 +268,7 @@ final class TimelineUIView: UIView, UIScrollViewDelegate, UIGestureRecognizerDel
     }
 
     /// Scrolls when a dragged clip is held near the screen edge.
-    @objc private func autoScroll() {
+    @objc private func autoScrollTick() {
         guard moving != nil else { return }
         let zone: CGFloat = 44
         var dx: CGFloat = 0
